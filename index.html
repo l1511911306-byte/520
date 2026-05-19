@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>520 ❤️</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #fce4ec;
+    font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 1;
+  }
+
+  #confession-overlay {
+    position: fixed;
+    z-index: 2;
+    bottom: 12%;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 1.2s ease;
+  }
+  #confession-overlay.visible {
+    opacity: 1;
+  }
+  #confession-text {
+    font-size: clamp(20px, 5vw, 32px);
+    color: #c2185b;
+    font-weight: 700;
+    letter-spacing: 2px;
+    line-height: 1.8;
+    text-shadow: 0 2px 8px rgba(194, 24, 91, 0.2);
+    white-space: pre-wrap;
+  }
+  #confession-text .char {
+    display: inline-block;
+    opacity: 0;
+    animation: charIn 0.6s ease both;
+  }
+  @keyframes charIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  #title-520 {
+    position: fixed;
+    z-index: 2;
+    top: 10%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: clamp(42px, 12vw, 80px);
+    font-weight: 900;
+    color: #e91e63;
+    opacity: 0;
+    pointer-events: none;
+    text-shadow: 0 0 30px rgba(233, 30, 99, 0.4), 0 4px 12px rgba(0,0,0,0.1);
+    letter-spacing: 8px;
+    transition: opacity 0.8s ease;
+  }
+  #title-520.visible { opacity: 1; }
+
+  #subtitle {
+    position: fixed;
+    z-index: 2;
+    top: calc(10% + clamp(52px, 14vw, 100px));
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: clamp(14px, 3.5vw, 20px);
+    color: #f06292;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    letter-spacing: 4px;
+    transition: opacity 0.8s ease 0.3s;
+  }
+  #subtitle.visible { opacity: 1; }
+
+  #music-btn {
+    position: fixed;
+    z-index: 10;
+    bottom: 28px;
+    right: 28px;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 2px solid rgba(233, 30, 99, 0.35);
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    color: #e91e63;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 16px rgba(233, 30, 99, 0.15);
+    outline: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #music-btn:active {
+    transform: scale(0.92);
+    background: rgba(255, 255, 255, 0.9);
+  }
+  #music-btn.playing {
+    border-color: #e91e63;
+    background: rgba(233, 30, 99, 0.12);
+    animation: musicPulse 2s ease-in-out infinite;
+  }
+  @keyframes musicPulse {
+    0%, 100% { box-shadow: 0 4px 16px rgba(233, 30, 99, 0.15); }
+    50%      { box-shadow: 0 4px 28px rgba(233, 30, 99, 0.35); }
+  }
+
+  #hint-text {
+    position: fixed;
+    z-index: 2;
+    bottom: 20%;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    color: #f48fb1;
+    opacity: 0;
+    pointer-events: none;
+    letter-spacing: 2px;
+    transition: opacity 1s ease;
+  }
+  #hint-text.visible { opacity: 0.8; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="title-520">520</div>
+<div id="subtitle">给我最爱的你</div>
+<div id="hint-text">❤️ 点击音符开启音乐 ❤️</div>
+
+<div id="confession-overlay">
+  <div id="confession-text"></div>
+</div>
+
+<button id="music-btn" aria-label="音乐">🎵</button>
+
+<script>
+// ── Canvas & Context ──────────────────────────────
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── DOM Elements ─────────────────────────────────
+const title520 = document.getElementById('title-520');
+const subtitle = document.getElementById('subtitle');
+const hintText = document.getElementById('hint-text');
+const overlay = document.getElementById('confession-overlay');
+const textDiv = document.getElementById('confession-text');
+const musicBtn = document.getElementById('music-btn');
+
+// ── Confession Text ──────────────────────────────
+const confessionMsg = '小宝520快乐！！\n永远爱我滴小宝 ❤️❤️❤️';
+let typewriterDone = false;
+
+function startTypewriter() {
+  if (typewriterDone) return;
+  typewriterDone = true;
+  overlay.classList.add('visible');
+  textDiv.innerHTML = '';
+  const chars = [...confessionMsg];
+  let charIdx = 0;
+  chars.forEach((ch, i) => {
+    if (ch === '\n') {
+      textDiv.appendChild(document.createElement('br'));
+    } else {
+      const span = document.createElement('span');
+      span.className = 'char';
+      span.textContent = ch;
+      span.style.animationDelay = (charIdx * 0.12) + 's';
+      textDiv.appendChild(span);
+      charIdx++;
+    }
+  });
+}
+
+// ── Audio Engine (Web Audio API melody) ──────────
+let audioCtx = null;
+let isPlaying = false;
+let musicTimeout = null;
+let melodyGain = null;
+
+function createMelody() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const now = audioCtx.currentTime;
+
+  melodyGain = audioCtx.createGain();
+  melodyGain.gain.setValueAtTime(0.18, now);
+  melodyGain.connect(audioCtx.destination);
+
+  // A simple romantic melody (notes in Hz, Canon-inspired)
+  const notes = [
+    // Phrase 1
+    { f: 523.25, t: 0.0, d: 0.4 },
+    { f: 587.33, t: 0.5, d: 0.4 },
+    { f: 659.25, t: 1.0, d: 0.8 },
+    { f: 523.25, t: 2.0, d: 0.4 },
+    { f: 659.25, t: 2.5, d: 0.4 },
+    { f: 698.46, t: 3.0, d: 1.2 },
+    { f: 659.25, t: 4.5, d: 0.4 },
+    { f: 587.33, t: 5.0, d: 0.4 },
+    { f: 523.25, t: 5.5, d: 0.8 },
+    { f: 392.00, t: 6.5, d: 0.4 },
+    { f: 440.00, t: 7.0, d: 0.4 },
+    { f: 493.88, t: 7.5, d: 1.6 },
+    // Phrase 2 (repeat with variation)
+    { f: 523.25, t: 9.5, d: 0.4 },
+    { f: 587.33, t: 10.0, d: 0.4 },
+    { f: 659.25, t: 10.5, d: 0.8 },
+    { f: 783.99, t: 11.5, d: 0.4 },
+    { f: 880.00, t: 12.0, d: 0.4 },
+    { f: 783.99, t: 12.5, d: 0.8 },
+    { f: 659.25, t: 13.5, d: 0.4 },
+    { f: 587.33, t: 14.0, d: 0.4 },
+    { f: 523.25, t: 14.5, d: 1.0 },
+    { f: 587.33, t: 16.0, d: 0.4 },
+    { f: 523.25, t: 16.5, d: 0.4 },
+    { f: 440.00, t: 17.0, d: 2.0 },
+  ];
+
+  notes.forEach(n => {
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(n.f, now + n.t);
+    g.gain.setValueAtTime(0, now + n.t);
+    g.gain.linearRampToValueAtTime(0.5, now + n.t + 0.05);
+    g.gain.linearRampToValueAtTime(0.35, now + n.t + n.d * 0.6);
+    g.gain.linearRampToValueAtTime(0, now + n.t + n.d);
+    osc.connect(g);
+    g.connect(melodyGain);
+    osc.start(now + n.t);
+    osc.stop(now + n.t + n.d + 0.05);
+  });
+
+  // Schedule loop
+  const loopDuration = 19.5;
+  musicTimeout = setTimeout(() => {
+    if (isPlaying) createMelody();
+  }, loopDuration * 1000);
+}
+
+function toggleMusic() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  if (isPlaying) {
+    isPlaying = false;
+    clearTimeout(musicTimeout);
+    if (melodyGain) {
+      melodyGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+    }
+    musicBtn.textContent = '🎵';
+    musicBtn.classList.remove('playing');
+    hintText.classList.add('visible');
+    hintText.textContent = '💔 音乐已暂停';
+    setTimeout(() => { if (!isPlaying) hintText.classList.remove('visible'); }, 2000);
+  } else {
+    isPlaying = true;
+    createMelody();
+    musicBtn.textContent = '🎶';
+    musicBtn.classList.add('playing');
+    hintText.classList.add('visible');
+    hintText.textContent = '💕 浪漫旋律中...';
+    setTimeout(() => hintText.classList.remove('visible'), 2000);
+  }
+}
+
+musicBtn.addEventListener('click', toggleMusic);
+musicBtn.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  toggleMusic();
+});
+
+// ── Particle System ──────────────────────────────
+const particles = [];
+const MAX_PARTICLES = 220;
+
+// Heart shape (parametric equation)
+function heartX(t) { return 16 * Math.pow(Math.sin(t), 3); }
+function heartY(t) { return -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)); }
+
+// Colors palette (pink/rose theme)
+const heartColors = [
+  '#ff80ab', '#ff4081', '#f48fb1', '#ec407a', '#e91e63',
+  '#f06292', '#ff6b9d', '#ffa4c4', '#ff5c8a', '#d81b60',
+];
+const petalColors = [
+  '#e91e63', '#f06292', '#c2185b', '#ec407a', '#d81b60',
+  '#ff5252', '#ff4081', '#ad1457',
+];
+const glowColors = [
+  '#ffd4e8', '#ffc1d4', '#ffe0ec', '#fff0f5',
+];
+
+class Particle {
+  constructor(type, stage) {
+    this.type = type; // 'heart' | 'petal' | 'glow' | 'centerHeart'
+    this.reset(stage);
+  }
+
+  reset(stage) {
+    const t = Math.random() * Math.PI * 2;
+    const scale = 0.8 + Math.random() * 1.2;
+
+    if (this.type === 'heart') {
+      this.x = Math.random() * W;
+      this.y = H + 30 + Math.random() * 100;
+      this.vx = (Math.random() - 0.5) * 0.8;
+      this.vy = -(1 + Math.random() * 2.5);
+      this.size = 14 + Math.random() * 40;
+      this.color = heartColors[Math.floor(Math.random() * heartColors.length)];
+      this.alpha = 0.6 + Math.random() * 0.4;
+      this.rotation = Math.random() * Math.PI * 2;
+      this.rotSpeed = (Math.random() - 0.5) * 0.03;
+      this.wobble = Math.random() * Math.PI * 2;
+      this.wobbleSpeed = 0.01 + Math.random() * 0.03;
+      this.glowSize = this.size * 1.5;
+      this.scale = scale;
+    } else if (this.type === 'petal') {
+      this.x = Math.random() * W;
+      this.y = -30 - Math.random() * 80;
+      this.vx = (Math.random() - 0.5) * 1.2;
+      this.vy = 0.6 + Math.random() * 1.8;
+      this.size = 10 + Math.random() * 24;
+      this.color = petalColors[Math.floor(Math.random() * petalColors.length)];
+      this.alpha = 0.5 + Math.random() * 0.5;
+      this.rotation = Math.random() * Math.PI * 2;
+      this.rotSpeed = (Math.random() - 0.5) * 0.06;
+      this.wobbleAmp = 0.5 + Math.random() * 2;
+      this.wobbleSpeed = 0.01 + Math.random() * 0.04;
+      this.wobble = Math.random() * Math.PI * 2;
+      this.sway = 0;
+    } else if (this.type === 'glow') {
+      this.x = Math.random() * W;
+      this.y = Math.random() * H;
+      this.vx = (Math.random() - 0.5) * 0.3;
+      this.vy = -(0.3 + Math.random() * 0.8);
+      this.size = 2 + Math.random() * 6;
+      this.color = glowColors[Math.floor(Math.random() * glowColors.length)];
+      this.alpha = 0.3 + Math.random() * 0.5;
+      this.glowSize = this.size * 3;
+    }
+  }
+
+  update(stage, elapsed) {
+    this.wobble += this.wobbleSpeed;
+    this.rotation += this.rotSpeed;
+
+    if (this.type === 'heart') {
+      this.x += this.vx + Math.sin(this.wobble) * 0.5;
+      this.y += this.vy;
+      this.alpha -= 0.0003;
+      if (this.y < -60 || this.alpha <= 0) return false;
+    } else if (this.type === 'petal') {
+      this.sway = Math.sin(this.wobble) * this.wobbleAmp;
+      this.x += this.vx + this.sway;
+      this.y += this.vy;
+      this.rotation += this.sway * 0.02;
+      this.alpha -= 0.0004;
+      if (this.y > H + 60 || this.alpha <= 0) return false;
+    } else if (this.type === 'glow') {
+      this.x += this.vx + Math.sin(this.wobble) * 0.4;
+      this.y += this.vy;
+      this.alpha -= 0.002;
+      if (this.y < -20 || this.alpha <= 0) return false;
+    }
+    return true;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.alpha);
+
+    if (this.type === 'heart') {
+      this.drawHeart(ctx, this.x, this.y, this.size, this.rotation, this.color);
+      // Glow
+      ctx.shadowColor = this.color;
+      ctx.shadowBlur = 12;
+      this.drawHeart(ctx, this.x, this.y, this.size * 0.7, this.rotation, this.color);
+      ctx.shadowBlur = 0;
+    } else if (this.type === 'petal') {
+      this.drawPetal(ctx, this.x, this.y, this.size, this.rotation, this.color);
+    } else if (this.type === 'glow') {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.glowSize, 0, Math.PI * 2);
+      ctx.fillStyle = this.color;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  drawHeart(ctx, cx, cy, size, rotation, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotation);
+    const s = size / 16;
+    ctx.beginPath();
+    for (let t = 0; t < Math.PI * 2; t += 0.05) {
+      const x = heartX(t) * s;
+      const y = heartY(t) * s;
+      if (t === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    const grad = ctx.createRadialGradient(-2*s, -2*s, 0, 0, 0, size);
+    grad.addColorStop(0, color);
+    grad.addColorStop(0.6, color);
+    grad.addColorStop(1, 'rgba(255,255,255,0.3)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawPetal(ctx, cx, cy, size, rotation, color) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotation);
+    const s = size;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-s*0.4, -s*0.4, -s*0.3, -s*0.9, 0, -s);
+    ctx.bezierCurveTo(s*0.3, -s*0.9, s*0.4, -s*0.4, 0, 0);
+    ctx.fillStyle = color;
+    ctx.fill();
+    // Lighter center line
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -s*0.7);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Particle Spawner ─────────────────────────────
+let spawnTimers = { heart: 0, petal: 0, glow: 0 };
+
+function spawnParticles(stage, elapsed) {
+  const dt = 1/60; // approx per-frame
+
+  if (stage >= 1) {
+    // Stage 2+: hearts emerge
+    spawnTimers.heart += dt;
+    const heartRate = stage === 2 ? 0.03 : stage === 3 ? 0.05 : stage === 4 ? 0.08 : stage >= 5 ? 0.025 : 0;
+    while (spawnTimers.heart >= heartRate && heartRate > 0 && particles.length < MAX_PARTICLES) {
+      spawnTimers.heart -= heartRate;
+      particles.push(new Particle('heart', stage));
+    }
+  }
+
+  if (stage >= 2) {
+    // Stage 3+: petals
+    spawnTimers.petal += dt;
+    const petalRate = stage === 3 ? 0.04 : stage === 4 ? 0.07 : stage >= 5 ? 0.02 : 0;
+    while (spawnTimers.petal >= petalRate && petalRate > 0 && particles.length < MAX_PARTICLES) {
+      spawnTimers.petal -= petalRate;
+      particles.push(new Particle('petal', stage));
+    }
+  }
+
+  // Glow particles throughout
+  spawnTimers.glow += dt;
+  const glowRate = 0.08;
+  while (spawnTimers.glow >= glowRate && particles.length < MAX_PARTICLES) {
+    spawnTimers.glow -= glowRate;
+    particles.push(new Particle('glow', stage));
+  }
+}
+
+// ── Draw Big Center Heart (Stage 4+) ─────────────
+function drawBigHeart(ctx, alpha, scale) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const cx = W / 2, cy = H / 2 - 20;
+  const s = scale * (Math.min(W, H) * 0.025);
+
+  // Glow
+  ctx.shadowColor = '#e91e63';
+  ctx.shadowBlur = 40 * alpha;
+
+  ctx.beginPath();
+  for (let t = 0; t < Math.PI * 2; t += 0.02) {
+    const x = cx + heartX(t) * s;
+    const y = cy + heartY(t) * s;
+    if (t === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+
+  const grad = ctx.createRadialGradient(cx - s*0.1, cy - s*0.2, 0, cx, cy, s * 1.2);
+  grad.addColorStop(0, '#ff4081');
+  grad.addColorStop(0.5, '#e91e63');
+  grad.addColorStop(1, '#c2185b');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Sparkle lines
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = alpha * 0.6;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2 + (Date.now() / 1000) * 0.5;
+    const sparkleX = cx + Math.cos(angle) * s * 1.3;
+    const sparkleY = cy + Math.sin(angle) * s * 1.3;
+    ctx.beginPath();
+    ctx.moveTo(sparkleX - 6, sparkleY);
+    ctx.lineTo(sparkleX + 6, sparkleY);
+    ctx.moveTo(sparkleX, sparkleY - 6);
+    ctx.lineTo(sparkleX, sparkleY + 6);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+// ── Draw a rose in center (Stage 3) ─────────────
+function drawRose(ctx, cx, cy, scale, progress) {
+  ctx.save();
+  ctx.globalAlpha = progress;
+  const s = scale;
+
+  // Stem
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.bezierCurveTo(cx - s*0.3, cy + s*0.3, cx + s*0.1, cy + s*0.7, cx - s*0.05, cy + s*1.2);
+  ctx.strokeStyle = '#4a8f5c';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Leaf
+  ctx.beginPath();
+  ctx.moveTo(cx - s*0.05, cy + s*0.5);
+  ctx.bezierCurveTo(cx - s*0.6, cy + s*0.4, cx - s*1.0, cy + s*0.1, cx - s*0.5, cy + s*0.3);
+  ctx.bezierCurveTo(cx - s*0.4, cy + s*0.6, cx - s*0.1, cy + s*0.55, cx - s*0.05, cy + s*0.5);
+  ctx.fillStyle = '#6dbf7e';
+  ctx.fill();
+
+  // Petals (layered circles simulating rose bloom)
+  const petalCount = 7;
+  for (let i = petalCount - 1; i >= 0; i--) {
+    const angle = (i / petalCount) * Math.PI * 2 + 0.3;
+    const dist = i * s * 0.12;
+    const px = cx + Math.cos(angle) * dist;
+    const py = cy + Math.sin(angle) * dist * 0.5 - i * s * 0.04;
+    const petalSize = s * (0.35 - i * 0.02);
+
+    ctx.beginPath();
+    ctx.arc(px, py, petalSize, 0, Math.PI * 2);
+    const shade = 200 - i * 15;
+    ctx.fillStyle = `rgb(${shade + 30}, ${60 + i*8}, ${80 + i*10})`;
+    ctx.fill();
+  }
+
+  // Center bud
+  ctx.beginPath();
+  ctx.arc(cx, cy - s*0.08, s*0.2, 0, Math.PI * 2);
+  const budGrad = ctx.createRadialGradient(cx, cy - s*0.08, 0, cx, cy - s*0.08, s*0.2);
+  budGrad.addColorStop(0, '#ff5252');
+  budGrad.addColorStop(1, '#c2185b');
+  ctx.fillStyle = budGrad;
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ── Draw Background ──────────────────────────────
+function drawBackground(ctx, stage, elapsed) {
+  const grad = ctx.createLinearGradient(0, 0, W, H);
+  if (stage <= 1) {
+    grad.addColorStop(0, '#fce4ec');
+    grad.addColorStop(0.5, '#f8bbd0');
+    grad.addColorStop(1, '#fce4ec');
+  } else if (stage <= 3) {
+    grad.addColorStop(0, '#fce4ec');
+    grad.addColorStop(0.3, '#f8bbd0');
+    grad.addColorStop(0.7, '#f48fb1');
+    grad.addColorStop(1, '#fce4ec');
+  } else {
+    grad.addColorStop(0, '#f8bbd0');
+    grad.addColorStop(0.5, '#f48fb1');
+    grad.addColorStop(1, '#f8bbd0');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ── Main Animation Loop ──────────────────────────
+const startTime = performance.now();
+
+function getStage(elapsed) {
+  // elapsed in seconds, Stage transitions
+  if (elapsed < 2) return 1;       // Opening
+  if (elapsed < 6) return 2;       // Hearts emerge
+  if (elapsed < 12) return 3;      // Roses bloom
+  if (elapsed < 16) return 4;      // Converge climax
+  return 5;                         // Confession text
+}
+
+function animate(timestamp) {
+  const elapsed = (timestamp - startTime) / 1000;
+  const stage = getStage(elapsed);
+
+  // ── Clear & Background ──
+  ctx.clearRect(0, 0, W, H);
+  drawBackground(ctx, stage, elapsed);
+
+  // ── Spawn particles ──
+  spawnParticles(stage, elapsed);
+
+  // ── Update & Draw particles ──
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const alive = particles[i].update(stage, elapsed);
+    if (!alive) {
+      particles.splice(i, 1);
+    } else {
+      particles[i].draw(ctx);
+    }
+  }
+
+  // ── Stage-specific rendering ──
+  if (stage === 3) {
+    // Rose bloom
+    const stage3Elapsed = elapsed - 6;
+    const roseProgress = Math.min(1, stage3Elapsed / 2);
+    const roseScale = 40 + roseProgress * 30 + Math.sin(elapsed * 0.4) * 5;
+    drawRose(ctx, W/2, H/2 + 10, roseScale, roseProgress);
+  }
+
+  if (stage >= 4) {
+    // Big heart
+    const stage4Elapsed = elapsed - 12;
+    const heartAlpha = Math.min(1, stage4Elapsed / 1.5);
+    const heartScale = stage >= 5 ? 0.7 + Math.sin(elapsed * 0.3) * 0.1 : 1.0;
+
+    if (stage >= 5) {
+      // Shrink and move up
+      drawBigHeart(ctx, 0.7, 0.55 + Math.sin(elapsed * 0.3) * 0.05);
+    } else {
+      drawBigHeart(ctx, heartAlpha, heartScale);
+    }
+  }
+
+  // ── Sparkle overlay on big heart stage ──
+  if (stage >= 4) {
+    const sparkleAlpha = stage === 4 ? Math.min(1, (elapsed - 12) / 1.5) : 0.5;
+    ctx.save();
+    ctx.globalAlpha = sparkleAlpha;
+    for (let i = 0; i < 8; i++) {
+      const sAngle = (i / 8) * Math.PI * 2 + elapsed * 2.5;
+      const sDist = Math.min(W, H) * 0.28;
+      const sx = W/2 + Math.cos(sAngle) * sDist;
+      const sy = H/2 - 20 + Math.sin(sAngle) * sDist * 0.7;
+      const sparkSize = 2 + Math.abs(Math.sin(elapsed * 6 + i)) * 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sparkSize, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.shadowColor = '#ffe0b2';
+      ctx.shadowBlur = 8;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ── DOM Updates (once) ──
+  if (stage >= 1 && !title520.classList.contains('visible')) {
+    title520.classList.add('visible');
+    subtitle.classList.add('visible');
+  }
+
+  if (stage >= 5 && !typewriterDone) {
+    startTypewriter();
+  }
+
+  // ── Hint text (show after 3s if music not playing) ──
+  if (elapsed > 3 && !isPlaying && !hintText.classList.contains('visible') && stage < 5) {
+    hintText.classList.add('visible');
+    hintText.textContent = '💕 点击右下角音符开启音乐 💕';
+  }
+  if (isPlaying && hintText.textContent.includes('音符')) {
+    hintText.classList.remove('visible');
+  }
+
+  requestAnimationFrame(animate);
+}
+
+// ── Start ────────────────────────────────────────
+requestAnimationFrame(animate);
+
+// Handle WeChat's JS-SDK if needed (safe fallback)
+if (typeof window.WeixinJSBridge !== 'undefined') {
+  try {
+    WeixinJSBridge.invoke('getNetworkType', {}, () => {});
+  } catch(e) {}
+}
+</script>
+</body>
+</html>
